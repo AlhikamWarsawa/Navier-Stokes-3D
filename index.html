@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#071316">
+  <title>Navier–Stokes 3D · Laboratorium Fluida</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="lib/three.min.js"></script>
+  <script defer src="main.js"></script>
+</head>
+<body>
+  <main id="lab" aria-label="Laboratorium fluida interaktif">
+    <canvas id="world" aria-label="Visualisasi partikel fluida"></canvas>
+    <div class="vignette" aria-hidden="true"></div>
+
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark" aria-hidden="true"></span><span>NAVIER–STOKES <b>3D</b></span></div>
+      <div class="top-actions">
+        <button class="icon-button" id="scienceOpen" title="Kenapa Sejuta Dolar? (S)" aria-label="Buka penjelasan sains">i</button>
+        <button class="icon-button" id="presenterToggle" title="Mode presenter (P)" aria-label="Mode presenter">P</button>
+        <button class="icon-button" id="fullscreenToggle" title="Layar penuh (F)" aria-label="Layar penuh">⛶</button>
+      </div>
+    </header>
+
+    <section class="hero" aria-label="Pertanyaan utama">
+      <p class="eyebrow"><span class="live-dot"></span> LABORATORIUM FLUIDA DIGITAL</p>
+      <h1>Navier–Stokes <span>3D</span></h1>
+      <p class="question">Bisakah aliran mulus meledak?</p>
+      <p class="honesty">Model intuisi partikel, bukan solver penuh dan bukan bukti.</p>
+    </section>
+
+    <section class="preset-card glass" aria-live="polite">
+      <div class="preset-kicker"><span id="presetIndex">01</span><span class="rule"></span><span>PRESET DEMO</span></div>
+      <h2 id="presetName">Aliran Tenang</h2>
+      <p id="presetMessage">Kekentalan meredam gejolak dan menjaga aliran rapi.</p>
+      <span id="blowupTag" class="blowup-tag" hidden>INTUISI LONJAKAN ENERGI</span>
+    </section>
+
+    <section class="stats glass" aria-label="Statistik model partikel">
+      <div class="stats-head"><span>MODEL PARTIKEL</span><span id="fps">-- FPS</span></div>
+      <div class="stat-row"><span>Partikel</span><b id="particleStat">0</b></div>
+      <div class="stat-row"><span>Pusaran</span><b id="vortexStat">0 / 6</b></div>
+      <div class="stat-row"><span>Kecepatan rata-rata <i>relatif</i></span><b id="speedStat">0.00</b></div>
+      <div class="stat-row"><span>Energi <i>relatif</i></span><b id="energyStat">0.00</b></div>
+      <div class="legend"><span>Lambat</span><span class="legend-bar"></span><span>Cepat</span></div>
+    </section>
+
+    <div class="mode-switch glass" role="group" aria-label="Mode interaksi">
+      <button id="stirMode" class="mode-button active" aria-pressed="true"><span class="mode-icon">✳</span> Aduk Fluida</button>
+      <button id="orbitMode" class="mode-button" aria-pressed="false"><span class="mode-icon">◎</span> Putar Kamera</button>
+    </div>
+
+    <section class="controls glass" aria-label="Kontrol simulasi">
+      <div class="control-heading"><span>INSTRUMEN</span><span class="control-caption">MODEL ILUSTRATIF</span><button id="collapseControl" aria-label="Ciutkan panel">−</button></div>
+      <label class="slider-row" for="viscosity"><span>Kekentalan</span><output id="viscosityValue">72%</output><input id="viscosity" type="range" min="5" max="100" value="72"></label>
+      <label class="slider-row" for="flow"><span>Kecepatan Aliran</span><output id="flowValue">54%</output><input id="flow" type="range" min="10" max="100" value="54"></label>
+      <label class="slider-row" for="particleCount"><span>Jumlah Partikel</span><output id="particleValue">6.000</output><input id="particleCount" type="range" min="2000" max="8000" step="500" value="6000"></label>
+      <label class="slider-row" for="trail"><span>Panjang Jejak</span><output id="trailValue">55%</output><input id="trail" type="range" min="0" max="100" value="55"></label>
+      <div class="button-grid">
+        <button id="vortexButton" class="small-button"><span>＋</span> Tambah Pusaran <b id="vortexCount">0/6</b></button>
+        <button id="obstacleButton" class="small-button"><span class="toggle-dot"></span> Rintangan <b id="obstacleState">MATI</b></button>
+        <button id="pauseButton" class="small-button"><span>Ⅱ</span> Jeda</button>
+        <button id="repeatButton" class="small-button"><span>↺</span> Ulangi</button>
+        <button id="autoRotateButton" class="small-button"><span>◎</span> Putar Otomatis <b id="autoRotateState">MATI</b></button>
+        <button id="timerToggle" class="small-button"><span>◷</span> Timer 75 detik <b id="timerState">MATI</b></button>
+        <button id="snapshotButton" class="small-button"><span>▧</span> Snapshot PNG <b>C</b></button>
+      </div>
+      <button id="nextButton" class="next-button">Preset Berikutnya <span>→</span></button>
+      <button id="resetButton" class="reset-button">Panic Reset <kbd>0</kbd></button>
+    </section>
+
+    <div class="bottom-note"><span class="note-line"></span><span id="hint">Seret untuk mengaduk · P untuk mode presenter</span></div>
+    <div id="demoTimer" class="demo-timer" aria-live="polite"><span class="timer-label">DEMO</span><b id="timerValue">01:15</b></div>
+    <div id="compareFlash" class="compare-flash" aria-live="polite"></div>
+
+    <nav class="presenter-bar" aria-label="Kontrol presenter">
+      <button id="presentPrev" aria-label="Preset sebelumnya">←</button>
+      <button id="presentPause" aria-label="Jeda atau lanjutkan">Ⅱ</button>
+      <button id="presentNext" aria-label="Preset berikutnya">→</button>
+      <button id="presentExit" aria-label="Keluar mode presenter">×</button>
+    </nav>
+
+    <aside id="fallbackNotice" class="fallback-notice" hidden>
+      <b>Mode 2D lokal</b><span>Three.js r147 tidak tersedia, jadi adegan 3D belum dapat dimuat.</span><button id="fallbackScience">Buka penjelasan</button>
+    </aside>
+
+    <div id="modalBackdrop" class="modal-backdrop" hidden>
+      <section class="science-modal glass" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+        <button id="scienceClose" class="modal-close" aria-label="Tutup">×</button>
+        <p class="eyebrow">PERTANYAAN REGULARITAS</p>
+        <h2 id="modalTitle">Kenapa Sejuta Dolar?</h2>
+        <p class="modal-lede">Persamaan ini menggambarkan bagaimana kecepatan fluida berubah oleh gerak, tekanan, kekentalan, dan gaya luar.</p>
+        <div class="equation" aria-label="Persamaan Navier-Stokes inkompresibel tiga dimensi">
+          <span class="eq-part" data-explain="Perubahan kecepatan pada satu titik seiring waktu.">∂u/∂t</span>
+          <span>+</span><span class="eq-part" data-explain="Nonlinearitas: aliran membawa kecepatannya sendiri dan membuat analisis sulit.">(u · ∇)u</span>
+          <span>−</span><span class="eq-part" data-explain="Viskositas menghaluskan gradien kecepatan dan melawan geseran.">νΔu</span>
+          <span>+</span><span class="eq-part" data-explain="Gradien tekanan memberi gaya ke arah tekanan yang lebih rendah.">∇p</span>
+          <span>=</span><span class="eq-part" data-explain="Gaya luar yang bekerja pada fluida.">f</span>
+        </div>
+        <p class="continuity"><span class="eq-part" data-explain="Inkompresibel: fluida tidak bisa ditekan ke satu arah tanpa meregang ke arah lain.">∇ · u = 0</span><span>— inkompresibel</span></p>
+        <p id="equationExplain" class="equation-explain" aria-live="polite">Pilih satu suku persamaan untuk membaca artinya.</p>
+        <p class="symbols"><b>Simbol:</b> u kecepatan · p tekanan · ν viskositas/kekentalan · f gaya luar.</p>
+        <p class="equivalent-equation">Bentuk setara: ∂u/∂t + (u · ∇)u = −∇p + νΔu + f</p>
+        <div class="modal-columns">
+          <div><h3>Apa yang dipertanyakan?</h3><p>Apakah penghalusan oleh viskositas selalu cukup mencegah kecepatan menjadi tak terbatas dalam waktu berhingga pada 3D?</p></div>
+          <div><h3>Status klaim</h3><p>Paper mengklaim kasus forced C dan D: solusi mulai dari diam, kecepatan menjadi tak terbatas dalam waktu berhingga, sementara energi kinetik tetap terbatas. Klaim September 2026 itu sedang dievaluasi; kasus unforced A dan B masih terbuka, hadiah belum diberikan.</p></div>
+        </div>
+        <div class="physical-note"><h3>Intuisi pusaran</h3><p>Aliran masuk berpilin menuju sumbu saat inti radial menyempit; aliran aksial keluar ke atas dan bawah. Tekanan turun menuju sumbu, dan momentum sudut yang dibawa ke jari-jari lebih kecil memperkuat putaran. Pulsa osilasi dalam konstruksi paper membatalkan residu singular agar gaya luarnya tetap mulus. Animasi ini hanya skema intuisi, bukan konstruksi tersebut.</p></div>
+        <p class="history-note">Leray membangun solusi lemah berenergi berhingga pada 1934; kemulusan solusi dari data mulus tetap terbuka.</p>
+        <p class="source-note">Patokan: <i>Finite Time Blowup for Navier–Stokes</i>, OpenAI, September 2026.</p>
+        <button id="modalDone" class="next-button modal-done">Kembali ke fluida <span>→</span></button>
+      </section>
+    </div>
+    <div id="webglError" class="webgl-error" hidden><b>WebGL tidak tersedia</b><span>Model lokal tetap berjalan dalam kanvas 2D.</span><button id="webglScience">Buka penjelasan sains</button></div>
+  </main>
+</body>
+</html>
