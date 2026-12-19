@@ -1,0 +1,1869 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Navier-Stokes 3D — Laboratorium Intuisi Fluida</title>
+  
+  <!-- Google Fonts: Plus Jakarta Sans & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            abyss: '#040914',
+            panel: 'rgba(8, 17, 34, 0.78)',
+            cyanFlow: '#00E5FF',
+            tealFlow: '#14B8A6',
+            goldAccent: '#F59E0B',
+            goldFlow: '#EAB308',
+            crimsonSurge: '#F43F5E',
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Three.js r147 UMD -->
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #040914;
+      color: #F1F5F9;
+      font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+      user-select: none;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      touch-action: none;
+    }
+
+    /* Glassmorphism Scientific Instrument Panel */
+    .glass-instrument {
+      background: rgba(8, 17, 34, 0.76);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(56, 189, 248, 0.18);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+
+    .glass-pill {
+      background: rgba(7, 15, 30, 0.72);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+
+    /* Custom Range Sliders */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(30, 41, 59, 0.9);
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #00E5FF;
+      border: 2px solid #040914;
+      box-shadow: 0 0 10px rgba(0, 229, 255, 0.65);
+      transition: transform 0.15s ease, background-color 0.15s ease;
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+      background: #38BDF8;
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #00E5FF;
+      border: 2px solid #040914;
+      box-shadow: 0 0 10px rgba(0, 229, 255, 0.65);
+      cursor: pointer;
+    }
+
+    /* Custom Scrollbar inside Control Drawer */
+    .custom-scroll::-webkit-scrollbar {
+      width: 4px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(56, 189, 248, 0.25);
+      border-radius: 999px;
+    }
+
+    /* Velocity Gradient Bar */
+    .velocity-gradient-bar {
+      background: linear-gradient(90deg, #00E5FF 0%, #14B8A6 35%, #EAB308 72%, #F43F5E 100%);
+    }
+
+    /* Pulse indicator */
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+    .live-dot {
+      animation: pulse-dot 2s infinite ease-in-out;
+    }
+
+    /* Mobile bottom sheet transitions */
+    @media (max-width: 767px) {
+      #control-panel {
+        transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      #control-panel.sheet-collapsed {
+        transform: translateY(calc(100% - 118px));
+      }
+    }
+  </style>
+</head>
+<body class="bg-abyss text-slate-100 antialiased">
+
+  <!-- Full-Viewport 3D WebGL Canvas -->
+  <div id="canvas-container" aria-label="Simulasi Fluida 3D Navier-Stokes"></div>
+
+  <!-- WebGL Fallback Message -->
+  <div id="webgl-fallback" class="hidden fixed inset-0 z-50 flex items-center justify-center p-6 bg-abyss">
+    <div class="glass-instrument max-w-lg rounded-2xl p-6 text-center space-y-4">
+      <h2 class="text-xl font-bold text-cyanFlow">WebGL Tidak Tersedia di Perangkat Ini</h2>
+      <p class="text-sm text-slate-300 leading-relaxed">
+        Browser atau perangkat Anda belum mendukung akselerasi grafis 3D WebGL. Anda tetap dapat membaca penjelasan ilmiah mengenai <strong>Persamaan Navier-Stokes</strong> dan mengapa masalah ini menjadi salah satu <em>Millennium Prize Problems</em> senilai 1 juta dolar.
+      </p>
+      <button onclick="openScienceModal()" class="px-4 py-2.5 rounded-xl bg-goldAccent text-slate-950 font-semibold text-sm hover:bg-amber-400 transition">
+        Baca Penjelasan Masalah Sejuta Dolar
+      </button>
+    </div>
+  </div>
+
+  <!-- TOP-LEFT HEADER & SCIENTIFIC HONESTY BADGE -->
+  <header class="fixed top-3 left-3 sm:top-5 sm:left-5 z-20 max-w-[calc(100vw-24px)] sm:max-w-md pointer-events-none space-y-2">
+    <div class="glass-pill rounded-2xl px-4 py-3 pointer-events-auto">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-cyanFlow live-dot"></span>
+          <span class="text-[11px] font-mono uppercase tracking-wider text-cyanFlow/90">Lab Fluida 3D • Millennium Problem</span>
+        </div>
+        <button id="btn-open-science" class="px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-400/40 text-amber-300 hover:bg-amber-500/25 text-[11px] font-semibold transition flex items-center gap-1.5 cursor-pointer">
+          <svg class="w-3.5 h-3.5 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25" />
+          </svg>
+          <span>Masalah $1 Juta</span>
+        </button>
+      </div>
+      <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white mt-1 leading-snug">
+        Navier-Stokes 3D
+      </h1>
+      <p class="text-xs text-slate-300 leading-relaxed mt-0.5">
+        Mengintip bagaimana air dan udara bergerak — dan teka-teki matematika sejuta dolar di baliknya.
+      </p>
+    </div>
+
+    <!-- Always-visible Scientific Honesty Badge -->
+    <div class="glass-pill rounded-xl px-3 py-2 pointer-events-auto flex items-start gap-2 border-amber-400/25">
+      <svg class="w-4 h-4 text-amber-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" />
+      </svg>
+      <p class="text-[11px] text-slate-200 leading-snug">
+        <strong class="text-amber-300 font-semibold">Transparansi Ilmiah:</strong> Model intuisi partikel dengan Three.js — bukan solver Navier-Stokes penuh dan bukan bukti matematis.
+      </p>
+    </div>
+
+    <!-- Active Preset Narrative Banner -->
+    <div id="preset-banner" class="glass-pill rounded-xl px-3.5 py-2.5 pointer-events-auto border-cyan-400/30 transition-all duration-300">
+      <div class="flex items-center justify-between gap-2">
+        <span id="preset-badge-title" class="text-[11px] font-mono font-semibold text-cyanFlow uppercase tracking-wide">Preset 1: Aliran Tenang</span>
+        <span id="preset-warning-tag" class="hidden text-[10px] font-mono px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40">Intuisi Lonjakan Energi</span>
+      </div>
+      <p id="preset-explanation" class="text-xs text-slate-200 mt-1 leading-relaxed">
+        Aliran laminar bergerak teratur dari kiri ke kanan saat kekentalan cukup menahan gejolak acak.
+      </p>
+    </div>
+  </header>
+
+  <!-- 3-STEP ONBOARDING HINT (Fades on first interaction) -->
+  <div id="onboarding-hint" class="fixed top-44 sm:top-auto sm:bottom-20 left-3 sm:left-5 z-20 max-w-xs sm:max-w-sm glass-pill rounded-2xl p-3.5 border-cyan-400/35 transition-opacity duration-500 pointer-events-auto">
+    <div class="flex items-center justify-between mb-1.5">
+      <span class="text-[11px] font-mono uppercase tracking-wider text-amber-300 font-semibold">Panduan Cepat</span>
+      <button id="btn-dismiss-hint" class="text-slate-400 hover:text-white text-xs px-1.5 py-0.5 rounded cursor-pointer" aria-label="Tutup panduan">Tutup</button>
+    </div>
+    <ol class="text-xs text-slate-200 space-y-1 leading-relaxed">
+      <li><span class="font-mono text-cyanFlow font-semibold">1.</span> Seret pada fluida untuk mengaduk aliran.</li>
+      <li><span class="font-mono text-cyanFlow font-semibold">2.</span> Putar kamera untuk melihat kedalaman 3D-nya.</li>
+      <li><span class="font-mono text-amber-300 font-semibold">3.</span> Coba preset <strong class="text-rose-300">Nyaris Meledak</strong>.</li>
+    </ol>
+  </div>
+
+  <!-- BOTTOM-LEFT VELOCITY LEGEND & LIVE TELEMETRY (Desktop & Tablet) -->
+  <aside class="hidden sm:flex fixed bottom-5 left-5 z-20 flex-col gap-2.5 max-w-sm pointer-events-none">
+    <!-- Velocity Legend & FPS -->
+    <div class="glass-pill rounded-2xl px-4 py-3 pointer-events-auto">
+      <div class="flex items-center justify-between text-[11px] mb-1.5">
+        <span class="font-medium text-slate-300">Skala Kecepatan Partikel</span>
+        <span id="fps-counter" class="font-mono text-emerald-400 font-semibold">60 FPS</span>
+      </div>
+      <div class="h-2 w-full rounded-full velocity-gradient-bar shadow-inner"></div>
+      <div class="flex justify-between text-[10px] font-mono text-slate-400 mt-1">
+        <span>Lambat (Tenang)</span>
+        <span>Sedang</span>
+        <span class="text-rose-300">Ekstrem</span>
+      </div>
+    </div>
+
+    <!-- Live Telemetry Readout -->
+    <div class="glass-pill rounded-2xl px-4 py-3 pointer-events-auto">
+      <div class="grid grid-cols-3 gap-2 text-left">
+        <div>
+          <div class="text-[10px] text-slate-400">Partikel</div>
+          <div id="stat-particles" class="font-mono text-xs font-semibold text-white">4,500</div>
+        </div>
+        <div>
+          <div class="text-[10px] text-slate-400">Pusaran Aktif</div>
+          <div id="stat-vortices" class="font-mono text-xs font-semibold text-cyanFlow">1 / 6</div>
+        </div>
+        <div>
+          <div class="text-[10px] text-slate-400">Energi Relatif</div>
+          <div id="stat-energy" class="font-mono text-xs font-semibold text-amber-300">1.00x</div>
+        </div>
+        <div>
+          <div class="text-[10px] text-slate-400">Kec. Rata-rata</div>
+          <div id="stat-avg-speed" class="font-mono text-xs font-semibold text-teal-300">0.85 m/s</div>
+        </div>
+        <div>
+          <div class="text-[10px] text-slate-400">Kec. Maksimum</div>
+          <div id="stat-max-speed" class="font-mono text-xs font-semibold text-rose-300">1.62 m/s</div>
+        </div>
+        <div>
+          <div class="text-[10px] text-slate-400">Mode Pointer</div>
+          <div id="stat-mode-label" class="font-mono text-xs font-semibold text-cyanFlow">Aduk</div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- FLOATING VELOCITY PROBE TOOLTIP -->
+  <div id="probe-tooltip" class="hidden fixed z-30 pointer-events-none glass-pill rounded-xl px-3 py-2 border-cyan-400/50 text-xs shadow-lg">
+    <div class="flex items-center gap-1.5 font-mono text-[10px] text-cyanFlow uppercase">
+      <span class="w-1.5 h-1.5 rounded-full bg-cyanFlow"></span>
+      <span>Probe Vektor Lokal</span>
+    </div>
+    <div class="font-mono text-xs font-semibold text-white mt-0.5">
+      |v| = <span id="probe-speed-val">0.00</span> unit/dtk
+    </div>
+    <div id="probe-vec-val" class="font-mono text-[10px] text-slate-400">
+      vx: 0.00 • vy: 0.00 • vz: 0.00
+    </div>
+  </div>
+
+  <!-- RIGHT DESKTOP CONTROL PANEL / MOBILE COLLAPSIBLE BOTTOM SHEET -->
+  <aside id="control-panel" class="fixed bottom-0 left-0 right-0 md:bottom-5 md:top-5 md:left-auto md:right-5 md:w-[360px] z-20 glass-instrument rounded-t-3xl md:rounded-3xl flex flex-col max-h-[82vh] md:max-h-[calc(100vh-40px)] sheet-collapsed">
+    
+    <!-- Mobile Sheet Handle & Quick Header -->
+    <div id="mobile-sheet-toggle" class="md:hidden flex flex-col items-center pt-2.5 pb-2 px-4 cursor-pointer border-b border-slate-700/40">
+      <div class="w-10 h-1 rounded-full bg-slate-500/60 mb-2"></div>
+      <div class="w-full flex items-center justify-between">
+        <span class="text-xs font-semibold text-slate-200">Kontrol Laboratorium & Preset</span>
+        <span id="mobile-sheet-state" class="text-[11px] font-mono text-cyanFlow">Ketuk untuk buka ▲</span>
+      </div>
+    </div>
+
+    <!-- Scrollable Controls Body -->
+    <div class="p-4 sm:p-5 overflow-y-auto custom-scroll space-y-4">
+      
+      <!-- Segmented Mode Toggle: Aduk Fluida vs Putar Kamera -->
+      <div>
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Mode Interaksi Canvas</span>
+          <span id="canvas-hint-badge" class="text-[11px] font-mono text-cyanFlow">Seret untuk mengaduk</span>
+        </div>
+        <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-950/80 border border-slate-700/50" role="group" aria-label="Mode Interaksi">
+          <button id="mode-stir" type="button" class="py-2.5 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition cursor-pointer bg-cyanFlow text-slate-950 shadow-md shadow-cyan-500/25">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15.042 21.672L13.684 16.6m0 0l-2.51 2.225.569-9.47 5.227 7.917-3.286-.672zM12 2.25V4.5m5.834.166l-1.591 1.591M20.25 10.5H18M7.757 14.743l-1.59 1.59M6 10.5H3.75m4.007-4.243l-1.59-1.59" />
+            </svg>
+            <span>Aduk Fluida</span>
+          </button>
+          <button id="mode-orbit" type="button" class="py-2.5 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition cursor-pointer text-slate-300 hover:text-white hover:bg-slate-800/60">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 7.5l-9-5.25L3 7.5m18 0l-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-9v9" />
+            </svg>
+            <span>Putar Kamera</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 5 One-Click Presentation Presets -->
+      <div>
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Skenario Presentasi (Tombol 1–5)</span>
+        </div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button data-preset="calm" class="preset-btn py-2 px-2.5 rounded-xl text-left text-xs font-medium border transition cursor-pointer bg-cyan-500/15 border-cyan-400/50 text-white">
+            <span class="font-mono text-[10px] text-cyanFlow mr-1">1</span> Aliran Tenang
+          </button>
+          <button data-preset="vortex" class="preset-btn py-2 px-2.5 rounded-xl text-left text-xs font-medium border border-slate-700/60 bg-slate-900/60 text-slate-300 hover:border-slate-500 hover:text-white transition cursor-pointer">
+            <span class="font-mono text-[10px] text-cyanFlow mr-1">2</span> Pusaran
+          </button>
+          <button data-preset="obstacle" class="preset-btn py-2 px-2.5 rounded-xl text-left text-xs font-medium border border-slate-700/60 bg-slate-900/60 text-slate-300 hover:border-slate-500 hover:text-white transition cursor-pointer">
+            <span class="font-mono text-[10px] text-cyanFlow mr-1">3</span> Tabrak Rintangan
+          </button>
+          <button data-preset="viscosity" class="preset-btn py-2 px-2.5 rounded-xl text-left text-xs font-medium border border-slate-700/60 bg-slate-900/60 text-slate-300 hover:border-slate-500 hover:text-white transition cursor-pointer">
+            <span class="font-mono text-[10px] text-cyanFlow mr-1">4</span> Kental vs Encer
+          </button>
+          <button data-preset="blowup" class="preset-btn col-span-2 py-2 px-3 rounded-xl text-left text-xs font-semibold border border-rose-500/40 bg-rose-950/30 text-rose-200 hover:bg-rose-900/40 transition cursor-pointer flex items-center justify-between">
+            <span><span class="font-mono text-[10px] text-rose-400 mr-1.5">5</span> Nyaris Meledak (Lonjakan Energi)</span>
+            <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300">Intuisi</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 4 Physics & Visual Sliders -->
+      <div class="space-y-3 pt-1 border-t border-slate-700/40">
+        <!-- Kekentalan -->
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <label for="slider-viscosity" class="font-medium text-slate-200">Kekentalan (Viskositas ν)</label>
+            <span id="val-viscosity" class="font-mono text-cyanFlow font-semibold">0.28</span>
+          </div>
+          <input id="slider-viscosity" type="range" min="0.02" max="0.95" step="0.01" value="0.28" />
+        </div>
+
+        <!-- Kecepatan Aliran -->
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <label for="slider-inflow" class="font-medium text-slate-200">Kecepatan Aliran Dasar</label>
+            <span id="val-inflow" class="font-mono text-cyanFlow font-semibold">1.00</span>
+          </div>
+          <input id="slider-inflow" type="range" min="0.00" max="2.60" step="0.05" value="1.00" />
+        </div>
+
+        <!-- Jumlah Partikel -->
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <label for="slider-particles" class="font-medium text-slate-200">Jumlah Partikel</label>
+            <span id="val-particles" class="font-mono text-cyanFlow font-semibold">4,500</span>
+          </div>
+          <input id="slider-particles" type="range" min="2000" max="8000" step="250" value="4500" />
+        </div>
+
+        <!-- Panjang Jejak -->
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <label for="slider-trail" class="font-medium text-slate-200">Panjang Jejak Aliran</label>
+            <span id="val-trail" class="font-mono text-cyanFlow font-semibold">1.2x</span>
+          </div>
+          <input id="slider-trail" type="range" min="0.2" max="2.4" step="0.1" value="1.2" />
+        </div>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="space-y-2 pt-1 border-t border-slate-700/40">
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btn-add-vortex" type="button" class="py-2.5 px-3 rounded-xl bg-slate-800/90 hover:bg-slate-700/90 border border-cyan-500/30 text-xs font-semibold text-cyan-200 transition cursor-pointer flex items-center justify-center gap-1.5">
+            <span>+ Pusaran</span>
+            <span id="vortex-count-pill" class="font-mono text-[10px] px-1.5 py-0.2 rounded bg-cyan-500/20 text-cyanFlow">1/6</span>
+          </button>
+
+          <button id="btn-toggle-obstacle" type="button" class="py-2.5 px-3 rounded-xl bg-slate-800/90 hover:bg-slate-700/90 border border-slate-600/50 text-xs font-semibold text-slate-200 transition cursor-pointer flex items-center justify-center gap-1.5">
+            <span id="obstacle-dot" class="w-2 h-2 rounded-full bg-slate-500"></span>
+            <span>Rintangan</span>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2">
+          <button id="btn-play-pause" type="button" class="py-2 px-2.5 rounded-xl bg-slate-800/90 hover:bg-slate-700/90 border border-slate-600/50 text-xs font-semibold text-white transition cursor-pointer">
+            Jeda
+          </button>
+          <button id="btn-auto-rotate" type="button" class="py-2 px-2.5 rounded-xl bg-slate-800/90 hover:bg-slate-700/90 border border-slate-600/50 text-xs font-semibold text-slate-300 transition cursor-pointer">
+            Putar Auto
+          </button>
+          <button id="btn-reset" type="button" class="py-2 px-2.5 rounded-xl bg-slate-800/90 hover:bg-rose-950/60 border border-slate-600/50 hover:border-rose-500/40 text-xs font-semibold text-slate-200 hover:text-rose-200 transition cursor-pointer">
+            Ulangi
+          </button>
+        </div>
+      </div>
+
+      <!-- Mobile Compact Telemetry -->
+      <div class="sm:hidden pt-2 border-t border-slate-700/40 grid grid-cols-3 gap-2 text-xs">
+        <div>
+          <span class="text-[10px] text-slate-400 block">Rata-rata</span>
+          <span id="m-stat-avg" class="font-mono font-semibold text-teal-300">0.85</span>
+        </div>
+        <div>
+          <span class="text-[10px] text-slate-400 block">Maksimum</span>
+          <span id="m-stat-max" class="font-mono font-semibold text-rose-300">1.62</span>
+        </div>
+        <div>
+          <span class="text-[10px] text-slate-400 block">Energi</span>
+          <span id="m-stat-energy" class="font-mono font-semibold text-amber-300">1.00x</span>
+        </div>
+      </div>
+
+      <!-- Compact Keyboard Shortcuts Footer -->
+      <div class="hidden md:flex flex-wrap items-center justify-between gap-1.5 pt-2 border-t border-slate-700/40 text-[10px] font-mono text-slate-400">
+        <span>[Spasi] Jeda</span>
+        <span>[R] Ulangi</span>
+        <span>[V] Pusaran</span>
+        <span>[O] Rintangan</span>
+        <span>[1-5] Preset</span>
+      </div>
+
+    </div>
+  </aside>
+
+  <!-- MILLION DOLLAR PROBLEM & INTERACTIVE EQUATION MODAL -->
+  <div id="science-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md">
+    <div class="glass-instrument w-full max-w-2xl rounded-3xl p-5 sm:p-7 max-h-[90vh] overflow-y-auto custom-scroll space-y-5 relative">
+      
+      <div class="flex items-start justify-between gap-4">
+        <div>
+          <span class="text-[11px] font-mono uppercase tracking-wider text-amber-400 font-semibold">Clay Mathematics Institute • Millennium Prize</span>
+          <h2 class="text-xl sm:text-2xl font-bold text-white mt-1">Kenapa Ini Masalah Sejuta Dolar?</h2>
+        </div>
+        <button id="btn-close-science" type="button" class="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white transition cursor-pointer" aria-label="Tutup modal">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <p class="text-sm text-slate-300 leading-relaxed">
+        Persamaan <strong>Navier-Stokes</strong> adalah hukum fisika utama yang menjelaskan bagaimana fluida — seperti air laut, aliran darah, hingga angin badai — bergerak. Persamaan ini dipakai setiap hari untuk merancang pesawat, kapal, dan prakiraan cuaca.
+      </p>
+
+      <div class="p-4 rounded-2xl bg-amber-500/10 border border-amber-400/30 text-xs sm:text-sm text-amber-100 leading-relaxed">
+        <strong class="text-amber-300">Teka-tekinya:</strong> Meskipun persamaan ini sudah dipakai lebih dari seabad, matematikawan belum bisa membuktikan apakah solusi 3D yang mulus dan masuk akal <em>selalu ada selamanya</em> untuk kondisi awal apa pun, atau apakah pusaran bisa memusatkan energi hingga kecepatannya <strong>"meledak" ke tak hingga</strong> dalam waktu berhingga. Siapa pun yang membuktikannya berhak atas hadiah <strong>US$ 1.000.000</strong>.
+      </div>
+
+      <!-- Interactive Equation Breakdown -->
+      <div class="space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-cyanFlow">Klik Setiap Suku Persamaan untuk Melihat Artinya & Efek di 3D:</h3>
+        </div>
+
+        <div class="p-4 rounded-2xl bg-slate-950/90 border border-slate-700/70 flex flex-wrap items-center justify-center gap-2 sm:gap-3 font-mono text-base sm:text-lg">
+          <button data-term="accel" class="eq-term-btn px-2.5 py-1.5 rounded-xl bg-cyan-500/20 border border-cyan-400 text-cyan-200 font-semibold transition cursor-pointer hover:scale-105">
+            ∂u/∂t
+          </button>
+          <span class="text-slate-400">+</span>
+          <button data-term="advection" class="eq-term-btn px-2.5 py-1.5 rounded-xl bg-slate-800/90 border border-slate-600 text-slate-200 font-semibold transition cursor-pointer hover:scale-105">
+            (u · ∇)u
+          </button>
+          <span class="text-slate-400">=</span>
+          <button data-term="pressure" class="eq-term-btn px-2.5 py-1.5 rounded-xl bg-slate-800/90 border border-slate-600 text-slate-200 font-semibold transition cursor-pointer hover:scale-105">
+            −(1/ρ)∇p
+          </button>
+          <span class="text-slate-400">+</span>
+          <button data-term="viscosity" class="eq-term-btn px-2.5 py-1.5 rounded-xl bg-slate-800/90 border border-slate-600 text-slate-200 font-semibold transition cursor-pointer hover:scale-105">
+            ν∇²u
+          </button>
+          <span class="text-slate-400">+</span>
+          <button data-term="forcing" class="eq-term-btn px-2.5 py-1.5 rounded-xl bg-slate-800/90 border border-slate-600 text-slate-200 font-semibold transition cursor-pointer hover:scale-105">
+            f
+          </button>
+        </div>
+
+        <!-- Term Explanation Card -->
+        <div id="term-detail-box" class="p-4 rounded-2xl bg-cyan-950/30 border border-cyan-500/30 space-y-1.5">
+          <div id="term-title" class="text-sm font-bold text-cyanFlow">∂u/∂t — Perubahan Kecepatan terhadap Waktu</div>
+          <p id="term-desc" class="text-xs sm:text-sm text-slate-200 leading-relaxed">
+            Mengukur seberapa cepat aliran fluida di suatu titik bertambah kencang atau melambat dari detik ke detik.
+          </p>
+          <div id="term-cue-label" class="text-[11px] font-mono text-amber-300 pt-1">
+            Efek visual aktif: Menyorot perubahan warna kecepatan partikel di tangki 3D.
+          </div>
+        </div>
+      </div>
+
+      <div class="pt-2 border-t border-slate-700/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <p class="text-[11px] text-slate-400 leading-relaxed">
+          Catatan: Simulasi ini menggunakan medan kecepatan analitik + partikel Lagrangian untuk membangun intuisi visual, bukan solver numerik DNS penuh.
+        </p>
+        <button id="btn-modal-done" type="button" class="px-4 py-2 rounded-xl bg-cyanFlow text-slate-950 font-semibold text-xs hover:bg-cyan-300 transition shrink-0 cursor-pointer">
+          Kembali ke Eksperimen 3D
+        </button>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * LABORATORIUM INTUISI FLUIDA NAVIER-STOKES 3D
+     * Visualisasi partikel & garis jejak berbasis Three.js r147
+     * ============================================================================
+     */
+
+    // Cek ketersediaan WebGL sebelum inisialisasi
+    function isWebGLAvailable() {
+      try {
+        const canvas = document.createElement('canvas');
+        return !!(window.WebGLRenderingContext && (canvas.getContext('webgl') || canvas.getContext('experimental-webgl')));
+      } catch (e) {
+        return false;
+      }
+    }
+
+    if (!isWebGLAvailable()) {
+      document.getElementById('webgl-fallback').classList.remove('hidden');
+    }
+
+    // Dimensi Tangki Laboratorium 3D
+    const TANK = {
+      width: 12.0,   // X: -6 sampai +6
+      height: 6.4,   // Y: -3.2 sampai +3.2
+      depth: 6.4     // Z: -3.2 sampai +3.2
+    };
+
+    const MAX_PARTICLES = 8000;
+    const MAX_VORTICES = 6;
+
+    // State Utama Simulasi
+    const state = {
+      mode: 'stir',            // 'stir' (Aduk Fluida) | 'orbit' (Putar Kamera)
+      viscosity: 0.28,         // 0.02 - 0.95
+      inflowSpeed: 1.00,       // 0.00 - 2.60
+      particleCount: 4500,     // 2000 - 8000
+      trailLength: 1.2,        // 0.2 - 2.4
+      obstacleEnabled: false,
+      obstacleRadius: 1.15,
+      paused: false,
+      autoRotate: false,
+      activePreset: 'calm',
+      energySurgeMode: false,
+      time: 0,
+      hasInteracted: false,
+      // Statistik real-time
+      avgSpeed: 0.85,
+      maxSpeed: 1.62,
+      relativeEnergy: 1.00
+    };
+
+    // Kamera Spherical Orbit (aman di luar tangki, tidak pernah terbalik)
+    const cameraRig = {
+      theta: 0.35,             // Sudut horizontal
+      phi: 1.24,               // Sudut vertikal (dibatasi agar tidak gimbal lock)
+      radius: 14.5,            // Jarak dari pusat tangki
+      targetTheta: 0.35,
+      targetPhi: 1.24,
+      targetRadius: 14.5,
+      minRadius: 8.8,          // Mencegah kamera masuk ke dalam tangki
+      maxRadius: 26.0
+    };
+
+    // Interpolasi halus parameter preset
+    const targetParams = {
+      viscosity: 0.28,
+      inflowSpeed: 1.00,
+      trailLength: 1.2,
+      animating: false
+    };
+
+    // Daftar Pusaran 3D Aktif (maksimal 6)
+    let vortices = [];
+
+    // Impuls Adukan Sementara dari Interaksi Pointer
+    const stirImpulses = [];
+
+    // Elemen DOM
+    const container = document.getElementById('canvas-container');
+    let scene, camera, renderer, raycaster;
+    let particleSystem, particleGeo, particleMat;
+    let trailSystem, trailGeo, trailMat;
+    let obstacleMesh, obstacleGlowMesh;
+    let vortexGroup, probeArrowGroup, probeRingMesh;
+    let inflowArrowsGroup;
+
+    // Buffer TypedArray untuk Partikel & Jejak
+    const positions = new Float32Array(MAX_PARTICLES * 3);
+    const velocities = new Float32Array(MAX_PARTICLES * 3);
+    const colors = new Float32Array(MAX_PARTICLES * 3);
+
+    // Setiap partikel punya 1 segmen garis (2 vertex = 6 float)
+    const trailPositions = new Float32Array(MAX_PARTICLES * 6);
+    const trailColors = new Float32Array(MAX_PARTICLES * 6);
+
+    // Palet Warna Kecepatan (Cyan -> Teal -> Gold -> Pink-Red)
+    const colSlow = new THREE.Color('#00E5FF');
+    const colMed = new THREE.Color('#14B8A6');
+    const colFast = new THREE.Color('#EAB308');
+    const colExtreme = new THREE.Color('#F43F5E');
+    const tempColor = new THREE.Color();
+
+    function mapSpeedToColor(speed, targetCol) {
+      const t = Math.min(Math.max(speed / 3.4, 0), 1);
+      if (t < 0.35) {
+        targetCol.lerpColors(colSlow, colMed, t / 0.35);
+      } else if (t < 0.72) {
+        targetCol.lerpColors(colMed, colFast, (t - 0.35) / 0.37);
+      } else {
+        targetCol.lerpColors(colFast, colExtreme, (t - 0.72) / 0.28);
+      }
+      return targetCol;
+    }
+
+    // Tekstur Lingkaran Bercahaya untuk Partikel (tanpa URL eksternal)
+    function createParticleSprite() {
+      const c = document.createElement('canvas');
+      c.width = 64;
+      c.height = 64;
+      const ctx = c.getContext('2d');
+      const grad = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+      grad.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
+      grad.addColorStop(0.3, 'rgba(255, 255, 255, 0.85)');
+      grad.addColorStop(0.7, 'rgba(255, 255, 255, 0.22)');
+      grad.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 64, 64);
+      const tex = new THREE.CanvasTexture(c);
+      return tex;
+    }
+
+    // Inisialisasi Scene Three.js
+    function initThree() {
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color('#040914');
+      scene.fog = new THREE.FogExp2('#040914', 0.022);
+
+      const width = window.innerWidth;
+      const height = window.innerHeight;
+      camera = new THREE.PerspectiveCamera(46, width / height, 0.1, 100);
+      updateCameraPosition();
+
+      renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        powerPreference: 'high-performance'
+      });
+      renderer.setSize(width, height);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      container.appendChild(renderer.domElement);
+
+      raycaster = new THREE.Raycaster();
+
+      // Pencahayaan lembut untuk Rintangan Bola & Penanda 3D
+      const ambientLight = new THREE.AmbientLight('#7DD3FC', 0.55);
+      scene.add(ambientLight);
+
+      const dirLight = new THREE.DirectionalLight('#38BDF8', 1.1);
+      dirLight.position.set(8, 12, 10);
+      scene.add(dirLight);
+
+      const rimLight = new THREE.PointLight('#F59E0B', 0.9, 22);
+      rimLight.position.set(-7, -4, 6);
+      scene.add(rimLight);
+
+      buildLaboratoryTank();
+      buildObstacleSphere();
+      buildVortexMarkersGroup();
+      buildVelocityProbeVisual();
+      initParticlesAndTrails();
+
+      // Mulai dengan 1 pusaran halus agar visual langsung hidup
+      addVortex(new THREE.Vector3(0.4, 0.2, 0.0), 1.35, new THREE.Vector3(0, 1, 0.25).normalize());
+    }
+
+    // Membangun Tangki Laboratorium Wireframe, Grid Lantai, & Panah Aliran Masuk
+    function buildLaboratoryTank() {
+      const tankGroup = new THREE.Group();
+
+      // Kotak Wireframe Tangki
+      const boxGeo = new THREE.BoxGeometry(TANK.width, TANK.height, TANK.depth);
+      const edgesGeo = new THREE.EdgesGeometry(boxGeo);
+      const edgesMat = new THREE.LineBasicMaterial({
+        color: '#1E3A5F',
+        transparent: true,
+        opacity: 0.55
+      });
+      const tankWireframe = new THREE.LineSegments(edgesGeo, edgesMat);
+      tankGroup.add(tankWireframe);
+
+      // Grid Lantai Bawah untuk Kedalaman Spasial
+      const gridHelper = new THREE.GridHelper(TANK.width, 16, '#0E7490', '#0B2545');
+      gridHelper.position.y = -TANK.height / 2;
+      gridHelper.scale.z = TANK.depth / TANK.width;
+      gridHelper.material.transparent = true;
+      gridHelper.material.opacity = 0.35;
+      tankGroup.add(gridHelper);
+
+      // Panah Aliran Masuk (Kiri ke Kanan)
+      inflowArrowsGroup = new THREE.Group();
+      const arrowColor = new THREE.Color('#00E5FF');
+      for (let y = -1.6; y <= 1.6; y += 1.6) {
+        for (let z = -1.6; z <= 1.6; z += 1.6) {
+          const origin = new THREE.Vector3(-TANK.width / 2 - 0.65, y, z);
+          const dir = new THREE.Vector3(1, 0, 0);
+          const arrow = new THREE.ArrowHelper(dir, origin, 0.85, arrowColor.getHex(), 0.24, 0.14);
+          arrow.line.material.transparent = true;
+          arrow.line.material.opacity = 0.45;
+          arrow.cone.material.transparent = true;
+          arrow.cone.material.opacity = 0.55;
+          inflowArrowsGroup.add(arrow);
+        }
+      }
+      tankGroup.add(inflowArrowsGroup);
+
+      scene.add(tankGroup);
+    }
+
+    // Membangun Rintangan Bola 3D di Tengah
+    function buildObstacleSphere() {
+      const geo = new THREE.SphereGeometry(state.obstacleRadius, 36, 36);
+      const mat = new THREE.MeshPhysicalMaterial({
+        color: '#0F2942',
+        emissive: '#083344',
+        emissiveIntensity: 0.5,
+        roughness: 0.25,
+        metalness: 0.3,
+        transparent: true,
+        opacity: 0.88
+      });
+      obstacleMesh = new THREE.Mesh(geo, mat);
+
+      // Cincin ekuator emas tipis sebagai penanda ilmiah
+      const ringGeo = new THREE.RingGeometry(state.obstacleRadius + 0.02, state.obstacleRadius + 0.06, 48);
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: '#F59E0B',
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.55
+      });
+      obstacleGlowMesh = new THREE.Mesh(ringGeo, ringMat);
+      obstacleGlowMesh.rotation.x = Math.PI / 2;
+      obstacleMesh.add(obstacleGlowMesh);
+
+      obstacleMesh.visible = state.obstacleEnabled;
+      scene.add(obstacleMesh);
+    }
+
+    function buildVortexMarkersGroup() {
+      vortexGroup = new THREE.Group();
+      scene.add(vortexGroup);
+    }
+
+    // Visual Probe Kecepatan Lokal di 3D
+    function buildVelocityProbeVisual() {
+      probeArrowGroup = new THREE.Group();
+      const arrow = new THREE.ArrowHelper(
+        new THREE.Vector3(1, 0, 0),
+        new THREE.Vector3(0, 0, 0),
+        1.2,
+        0xF59E0B,
+        0.3,
+        0.18
+      );
+      probeArrowGroup.add(arrow);
+      probeArrowGroup.userData.arrow = arrow;
+
+      const ringGeo = new THREE.RingGeometry(0.14, 0.22, 24);
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: '#F59E0B',
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.8
+      });
+      probeRingMesh = new THREE.Mesh(ringGeo, ringMat);
+      probeArrowGroup.add(probeRingMesh);
+
+      probeArrowGroup.visible = false;
+      scene.add(probeArrowGroup);
+    }
+
+    // Inisialisasi Partikel & Garis Jejak
+    function initParticlesAndTrails() {
+      for (let i = 0; i < MAX_PARTICLES; i++) {
+        respawnParticle(i, true);
+      }
+
+      particleGeo = new THREE.BufferGeometry();
+      particleGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      particleGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      particleGeo.setDrawRange(0, state.particleCount);
+
+      particleMat = new THREE.PointsMaterial({
+        size: 0.14,
+        map: createParticleSprite(),
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.92,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        sizeAttenuation: true
+      });
+
+      particleSystem = new THREE.Points(particleGeo, particleMat);
+      scene.add(particleSystem);
+
+      // Geometri Jejak Kecepatan (LineSegments)
+      trailGeo = new THREE.BufferGeometry();
+      trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPositions, 3));
+      trailGeo.setAttribute('color', new THREE.BufferAttribute(trailColors, 3));
+      trailGeo.setDrawRange(0, state.particleCount * 2);
+
+      trailMat = new THREE.LineBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.45,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending
+      });
+
+      trailSystem = new THREE.LineSegments(trailGeo, trailMat);
+      scene.add(trailSystem);
+    }
+
+    function respawnParticle(i, randomX = false) {
+      const idx = i * 3;
+      const halfW = TANK.width * 0.5;
+      const halfH = TANK.height * 0.48;
+      const halfD = TANK.depth * 0.48;
+
+      positions[idx] = randomX ? (Math.random() - 0.5) * TANK.width : -halfW + Math.random() * 0.35;
+      positions[idx + 1] = (Math.random() - 0.5) * 2 * halfH;
+      positions[idx + 2] = (Math.random() - 0.5) * 2 * halfD;
+
+      velocities[idx] = state.inflowSpeed;
+      velocities[idx + 1] = 0;
+      velocities[idx + 2] = 0;
+    }
+
+    // Manajemen Pusaran 3D (maksimal 6)
+    function addVortex(pos = null, strength = 1.65, axis = null) {
+      if (vortices.length >= MAX_VORTICES) {
+        // Hapus pusaran tertua jika sudah mencapai batas 6
+        const oldest = vortices.shift();
+        if (oldest && oldest.mesh) {
+          vortexGroup.remove(oldest.mesh);
+          oldest.mesh.geometry.dispose();
+          oldest.mesh.material.dispose();
+        }
+      }
+
+      const position = pos || new THREE.Vector3(
+        (Math.random() - 0.5) * (TANK.width * 0.65),
+        (Math.random() - 0.5) * (TANK.height * 0.55),
+        (Math.random() - 0.5) * (TANK.depth * 0.55)
+      );
+
+      const rotAxis = axis || new THREE.Vector3(
+        (Math.random() - 0.5) * 0.6,
+        1.0,
+        (Math.random() - 0.5) * 0.6
+      ).normalize();
+
+      // Penanda Cincin Halus 3D untuk Pusaran
+      const ringGeo = new THREE.TorusGeometry(0.55, 0.018, 12, 40);
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: '#00E5FF',
+        transparent: true,
+        opacity: 0.48
+      });
+      const mesh = new THREE.Mesh(ringGeo, ringMat);
+      mesh.position.copy(position);
+      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), rotAxis);
+      vortexGroup.add(mesh);
+
+      vortices.push({
+        position,
+        axis: rotAxis,
+        strength,
+        phase: Math.random() * Math.PI * 2,
+        mesh
+      });
+
+      updateVortexUI();
+    }
+
+    function clearVortices() {
+      while (vortices.length > 0) {
+        const v = vortices.pop();
+        if (v.mesh) {
+          vortexGroup.remove(v.mesh);
+          v.mesh.geometry.dispose();
+          v.mesh.material.dispose();
+        }
+      }
+      updateVortexUI();
+    }
+
+    function updateVortexUI() {
+      const count = vortices.length;
+      document.getElementById('stat-vortices').textContent = `${count} / ${MAX_VORTICES}`;
+      document.getElementById('vortex-count-pill').textContent = `${count}/${MAX_VORTICES}`;
+    }
+
+    // Evaluasi Medan Kecepatan Fluida di Titik (x, y, z)
+    const _vPos = new THREE.Vector3();
+    const _vRel = new THREE.Vector3();
+    const _vTang = new THREE.Vector3();
+
+    function computeVelocityAt(x, y, z, outVel) {
+      // 1. Aliran dasar kiri ke kanan
+      let vx = state.inflowSpeed;
+      let vy = 0;
+      let vz = 0;
+
+      // 2. Gelombang halus dipengaruhi kekentalan (viskositas tinggi meredam turbulensi)
+      const turbulenceFactor = Math.max(0.05, 1.05 - state.viscosity);
+      const t = state.time * 1.3;
+      vy += Math.sin(x * 0.65 + t) * Math.cos(z * 0.65 - t * 0.7) * 0.38 * turbulenceFactor;
+      vz += Math.cos(x * 0.55 - t * 0.8) * Math.sin(y * 0.7 + t) * 0.38 * turbulenceFactor;
+
+      // 3. Kontribusi semua Pusaran 3D
+      _vPos.set(x, y, z);
+      for (let i = 0; i < vortices.length; i++) {
+        const v = vortices[i];
+        _vRel.subVectors(_vPos, v.position);
+        const distSq = _vRel.lengthSq() + 0.32;
+        const falloff = (v.strength * (1.15 - state.viscosity * 0.55)) / distSq;
+
+        // Arah tangensial (axis x rel) + sedikit tarikan sentripetal halus
+        _vTang.crossVectors(v.axis, _vRel);
+        vx += _vTang.x * falloff - _vRel.x * falloff * 0.08;
+        vy += _vTang.y * falloff - _vRel.y * falloff * 0.08;
+        vz += _vTang.z * falloff - _vRel.z * falloff * 0.08;
+      }
+
+      // 4. Impuls Adukan Tangan/Pointer
+      for (let i = 0; i < stirImpulses.length; i++) {
+        const imp = stirImpulses[i];
+        const dx = x - imp.pos.x;
+        const dy = y - imp.pos.y;
+        const dz = z - imp.pos.z;
+        const dSq = dx * dx + dy * dy + dz * dz + 0.45;
+        const influence = (imp.life * 2.4) / dSq;
+
+        // Dorongan searah seretan + efek pusaran lokal
+        vx += (imp.dir.x * 1.4 - dy * 0.55) * influence;
+        vy += (imp.dir.y * 1.4 + dx * 0.55) * influence;
+        vz += (imp.dir.z * 1.4 + (dx - dy) * 0.3) * influence;
+      }
+
+      // 5. Mode Lonjakan Energi ("Nyaris Meledak" - intuisi visual)
+      if (state.energySurgeMode) {
+        const pulse = 1.45 + 0.55 * Math.sin(state.time * 4.5);
+        vx *= pulse;
+        vy *= pulse * 1.35;
+        vz *= pulse * 1.35;
+      }
+
+      // 6. Pembelokan Halus di Sekitar Rintangan Bola Tengah (Potential Flow Deflection)
+      if (state.obstacleEnabled) {
+        const r = Math.sqrt(x * x + y * y + z * z);
+        const safeR = state.obstacleRadius + 0.12;
+        if (r < safeR * 2.1 && r > 0.001) {
+          const nx = x / r;
+          const ny = y / r;
+          const nz = z / r;
+          const vDotN = vx * nx + vy * ny + vz * nz;
+          if (vDotN < 0) {
+            const blend = Math.max(0, 1 - (r - safeR) / (safeR * 1.1));
+            vx -= vDotN * nx * blend * 1.25;
+            vy -= vDotN * ny * blend * 1.25;
+            vz -= vDotN * nz * blend * 1.25;
+          }
+        }
+      }
+
+      outVel.set(vx, vy, vz);
+    }
+
+    // Langkah Integrasi Fisika & Pembaruan Buffer Visual
+    const _fieldVel = new THREE.Vector3();
+
+    function stepSimulation(dt) {
+      // Interpolasi halus saat ganti preset
+      if (targetParams.animating) {
+        state.viscosity += (targetParams.viscosity - state.viscosity) * 0.08;
+        state.inflowSpeed += (targetParams.inflowSpeed - state.inflowSpeed) * 0.08;
+        state.trailLength += (targetParams.trailLength - state.trailLength) * 0.08;
+        syncSlidersFromState();
+
+        if (
+          Math.abs(targetParams.viscosity - state.viscosity) < 0.005 &&
+          Math.abs(targetParams.inflowSpeed - state.inflowSpeed) < 0.01
+        ) {
+          targetParams.animating = false;
+        }
+      }
+
+      // Update usia impuls adukan
+      for (let i = stirImpulses.length - 1; i >= 0; i--) {
+        stirImpulses[i].life -= dt * (0.9 + state.viscosity * 1.4);
+        if (stirImpulses[i].life <= 0) {
+          stirImpulses.splice(i, 1);
+        }
+      }
+
+      // Animasi cincin pusaran
+      for (let i = 0; i < vortices.length; i++) {
+        const v = vortices[i];
+        v.phase += dt * 2.4;
+        if (v.mesh) {
+          v.mesh.rotation.z += dt * 1.8;
+          const s = 1 + Math.sin(v.phase) * 0.08;
+          v.mesh.scale.set(s, s, s);
+        }
+      }
+
+      const halfW = TANK.width * 0.5;
+      const halfH = TANK.height * 0.49;
+      const halfD = TANK.depth * 0.49;
+      const damping = Math.max(0.84, 0.985 - state.viscosity * 0.11);
+      const count = state.particleCount;
+
+      let sumSpeed = 0;
+      let maxSpeed = 0;
+      let sumSpeedSq = 0;
+
+      for (let i = 0; i < count; i++) {
+        const idx = i * 3;
+        let px = positions[idx];
+        let py = positions[idx + 1];
+        let pz = positions[idx + 2];
+
+        computeVelocityAt(px, py, pz, _fieldVel);
+
+        // Inersia partikel (adveksi) vs redaman kekentalan
+        let vx = velocities[idx] * damping + _fieldVel.x * (1 - damping * 0.72);
+        let vy = velocities[idx + 1] * damping + _fieldVel.y * (1 - damping * 0.72);
+        let vz = velocities[idx + 2] * damping + _fieldVel.z * (1 - damping * 0.72);
+
+        px += vx * dt * 1.85;
+        py += vy * dt * 1.85;
+        pz += vz * dt * 1.85;
+
+        // Pastikan partikel tidak pernah terjebak di dalam Rintangan Bola
+        if (state.obstacleEnabled) {
+          const distSq = px * px + py * py + pz * pz;
+          const minR = state.obstacleRadius + 0.08;
+          if (distSq < minR * minR) {
+            const dist = Math.sqrt(distSq) || 0.001;
+            const nx = px / dist;
+            const ny = py / dist;
+            const nz = pz / dist;
+            px = nx * minR;
+            py = ny * minR;
+            pz = nz * minR;
+            // Pantulkan komponen kecepatan ke luar permukaan bola
+            const vn = vx * nx + vy * ny + vz * nz;
+            if (vn < 0) {
+              vx -= 1.3 * vn * nx;
+              vy -= 1.3 * vn * ny;
+              vz -= 1.3 * vn * nz;
+            }
+          }
+        }
+
+        // Batas Tangki: Respawn di sisi kiri jika keluar kanan, pantul halus di dinding atas/bawah/depan/belakang
+        if (px > halfW) {
+          respawnParticle(i, false);
+          px = positions[idx];
+          py = positions[idx + 1];
+          pz = positions[idx + 2];
+          vx = velocities[idx];
+          vy = velocities[idx + 1];
+          vz = velocities[idx + 2];
+        } else if (px < -halfW) {
+          px = -halfW + 0.05;
+          vx = Math.abs(vx) * 0.5 + state.inflowSpeed * 0.5;
+        }
+
+        if (py > halfH) { py = halfH; vy *= -0.45; }
+        if (py < -halfH) { py = -halfH; vy *= -0.45; }
+        if (pz > halfD) { pz = halfD; vz *= -0.45; }
+        if (pz < -halfD) { pz = -halfD; vz *= -0.45; }
+
+        positions[idx] = px;
+        positions[idx + 1] = py;
+        positions[idx + 2] = pz;
+
+        velocities[idx] = vx;
+        velocities[idx + 1] = vy;
+        velocities[idx + 2] = vz;
+
+        const speed = Math.sqrt(vx * vx + vy * vy + vz * vz);
+        sumSpeed += speed;
+        sumSpeedSq += speed * speed;
+        if (speed > maxSpeed) maxSpeed = speed;
+
+        // Warna berdasarkan kecepatan
+        mapSpeedToColor(speed, tempColor);
+        colors[idx] = tempColor.r;
+        colors[idx + 1] = tempColor.g;
+        colors[idx + 2] = tempColor.b;
+
+        // Update segmen garis jejak aliran
+        const tIdx = i * 6;
+        const trailFactor = 0.16 * state.trailLength;
+        trailPositions[tIdx] = px;
+        trailPositions[tIdx + 1] = py;
+        trailPositions[tIdx + 2] = pz;
+
+        trailPositions[tIdx + 3] = px - vx * trailFactor;
+        trailPositions[tIdx + 4] = py - vy * trailFactor;
+        trailPositions[tIdx + 5] = pz - vz * trailFactor;
+
+        trailColors[tIdx] = tempColor.r;
+        trailColors[tIdx + 1] = tempColor.g;
+        trailColors[tIdx + 2] = tempColor.b;
+
+        trailColors[tIdx + 3] = tempColor.r * 0.18;
+        trailColors[tIdx + 4] = tempColor.g * 0.18;
+        trailColors[tIdx + 5] = tempColor.b * 0.18;
+      }
+
+      particleGeo.attributes.position.needsUpdate = true;
+      particleGeo.attributes.color.needsUpdate = true;
+      trailGeo.attributes.position.needsUpdate = true;
+      trailGeo.attributes.color.needsUpdate = true;
+
+      // Update Telemetri Statistik
+      state.avgSpeed = sumSpeed / count;
+      state.maxSpeed = maxSpeed;
+      state.relativeEnergy = (sumSpeedSq / count) / 1.15;
+    }
+
+    // Pembaruan Posisi Kamera Orbit
+    function updateCameraPosition() {
+      cameraRig.theta += (cameraRig.targetTheta - cameraRig.theta) * 0.12;
+      cameraRig.phi += (cameraRig.targetPhi - cameraRig.phi) * 0.12;
+      cameraRig.radius += (cameraRig.targetRadius - cameraRig.radius) * 0.12;
+
+      // Batasi sudut vertikal agar kamera tidak terbalik
+      cameraRig.phi = Math.max(0.22, Math.min(Math.PI - 0.22, cameraRig.phi));
+      cameraRig.radius = Math.max(cameraRig.minRadius, Math.min(cameraRig.maxRadius, cameraRig.radius));
+
+      const sinPhi = Math.sin(cameraRig.phi);
+      camera.position.x = cameraRig.radius * sinPhi * Math.sin(cameraRig.theta);
+      camera.position.y = cameraRig.radius * Math.cos(cameraRig.phi);
+      camera.position.z = cameraRig.radius * sinPhi * Math.cos(cameraRig.theta);
+      camera.lookAt(0, 0, 0);
+    }
+
+    // ============================================================================
+    // INTERAKSI POINTER (ADUK FLUIDA, ORBIT KAMERA, ZOOM, & PROBE KECEPATAN)
+    // ============================================================================
+    let isPointerDown = false;
+    let lastPointerX = 0;
+    let lastPointerY = 0;
+    let pinchStartDist = 0;
+    const pointerNDC = new THREE.Vector2();
+    const dragPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+    const intersectPoint = new THREE.Vector3();
+    const prevIntersectPoint = new THREE.Vector3();
+    let hasPrevIntersect = false;
+
+    function markUserInteracted() {
+      if (!state.hasInteracted) {
+        state.hasInteracted = true;
+        const hint = document.getElementById('onboarding-hint');
+        if (hint) {
+          hint.style.opacity = '0';
+          setTimeout(() => hint.classList.add('hidden'), 500);
+        }
+      }
+    }
+
+    function getTankIntersection(clientX, clientY, outVec) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+
+      // Bidang potong menghadap kamera melalui pusat tangki
+      const camDir = new THREE.Vector3();
+      camera.getWorldDirection(camDir);
+      dragPlane.setFromNormalAndCoplanarPoint(camDir.negate(), new THREE.Vector3(0, 0, 0));
+
+      raycaster.setFromCamera(pointerNDC, camera);
+      const hit = raycaster.ray.intersectPlane(dragPlane, outVec);
+      if (!hit) return false;
+
+      // Cek apakah masih di dalam atau dekat tangki
+      return (
+        Math.abs(outVec.x) <= TANK.width * 0.55 &&
+        Math.abs(outVec.y) <= TANK.height * 0.55 &&
+        Math.abs(outVec.z) <= TANK.depth * 0.55
+      );
+    }
+
+    function updateVelocityProbe(clientX, clientY) {
+      const hit = getTankIntersection(clientX, clientY, intersectPoint);
+      const tooltip = document.getElementById('probe-tooltip');
+
+      if (!hit || state.paused) {
+        probeArrowGroup.visible = false;
+        tooltip.classList.add('hidden');
+        return;
+      }
+
+      const vel = new THREE.Vector3();
+      computeVelocityAt(intersectPoint.x, intersectPoint.y, intersectPoint.z, vel);
+      const speed = vel.length();
+
+      probeArrowGroup.visible = true;
+      probeArrowGroup.position.copy(intersectPoint);
+      probeRingMesh.lookAt(camera.position);
+
+      if (speed > 0.02) {
+        const dir = vel.clone().normalize();
+        const arrow = probeArrowGroup.userData.arrow;
+        arrow.setDirection(dir);
+        arrow.setLength(Math.min(0.45 + speed * 0.55, 2.1), 0.28, 0.16);
+      }
+
+      tooltip.classList.remove('hidden');
+      const offsetX = Math.min(clientX + 16, window.innerWidth - 195);
+      const offsetY = Math.max(clientY - 64, 16);
+      tooltip.style.left = `${offsetX}px`;
+      tooltip.style.top = `${offsetY}px`;
+
+      document.getElementById('probe-speed-val').textContent = speed.toFixed(2);
+      document.getElementById('probe-vec-val').textContent =
+        `vx: ${vel.x.toFixed(2)} • vy: ${vel.y.toFixed(2)} • vz: ${vel.z.toFixed(2)}`;
+    }
+
+    function injectStirAt(clientX, clientY) {
+      const hit = getTankIntersection(clientX, clientY, intersectPoint);
+      if (!hit) return;
+
+      if (hasPrevIntersect) {
+        const dragVec = new THREE.Vector3().subVectors(intersectPoint, prevIntersectPoint);
+        if (dragVec.lengthSq() > 0.0004) {
+          dragVec.clampLength(0, 1.8);
+          stirImpulses.push({
+            pos: intersectPoint.clone(),
+            dir: dragVec,
+            life: 1.0
+          });
+          if (stirImpulses.length > 24) stirImpulses.shift();
+        }
+      }
+      prevIntersectPoint.copy(intersectPoint);
+      hasPrevIntersect = true;
+    }
+
+    // Event Listeners Canvas
+    function setupCanvasEvents() {
+      const dom = renderer.domElement;
+
+      dom.addEventListener('pointerdown', (e) => {
+        markUserInteracted();
+        isPointerDown = true;
+        lastPointerX = e.clientX;
+        lastPointerY = e.clientY;
+        hasPrevIntersect = false;
+
+        if (state.mode === 'stir') {
+          injectStirAt(e.clientX, e.clientY);
+        }
+        updateVelocityProbe(e.clientX, e.clientY);
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        if (!isPointerDown) {
+          // Hover probe di desktop
+          if (e.target === dom) {
+            updateVelocityProbe(e.clientX, e.clientY);
+          }
+          return;
+        }
+
+        const dx = e.clientX - lastPointerX;
+        const dy = e.clientY - lastPointerY;
+        lastPointerX = e.clientX;
+        lastPointerY = e.clientY;
+
+        if (state.mode === 'stir') {
+          injectStirAt(e.clientX, e.clientY);
+          updateVelocityProbe(e.clientX, e.clientY);
+        } else {
+          // Putar Kamera Orbit
+          cameraRig.targetTheta -= dx * 0.0075;
+          cameraRig.targetPhi -= dy * 0.0075;
+          cameraRig.targetPhi = Math.max(0.22, Math.min(Math.PI - 0.22, cameraRig.targetPhi));
+        }
+      });
+
+      window.addEventListener('pointerup', () => {
+        isPointerDown = false;
+        hasPrevIntersect = false;
+      });
+
+      dom.addEventListener('pointerleave', () => {
+        probeArrowGroup.visible = false;
+        document.getElementById('probe-tooltip').classList.add('hidden');
+      });
+
+      // Scroll Zoom
+      dom.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        markUserInteracted();
+        cameraRig.targetRadius += e.deltaY * 0.01;
+        cameraRig.targetRadius = Math.max(cameraRig.minRadius, Math.min(cameraRig.maxRadius, cameraRig.targetRadius));
+      }, { passive: false });
+
+      // Pinch-to-Zoom untuk Mobile
+      dom.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 2) {
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          pinchStartDist = Math.hypot(dx, dy);
+        }
+      }, { passive: true });
+
+      dom.addEventListener('touchmove', (e) => {
+        if (e.touches.length === 2 && pinchStartDist > 0) {
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          const dist = Math.hypot(dx, dy);
+          const delta = pinchStartDist - dist;
+          pinchStartDist = dist;
+          cameraRig.targetRadius += delta * 0.035;
+          cameraRig.targetRadius = Math.max(cameraRig.minRadius, Math.min(cameraRig.maxRadius, cameraRig.targetRadius));
+        }
+      }, { passive: true });
+    }
+
+    // ============================================================================
+    // PRESET PRESENTASI & KONTROL UI
+    // ============================================================================
+    const PRESETS = {
+      calm: {
+        title: 'Preset 1: Aliran Tenang',
+        explanation: 'Aliran laminar bergerak teratur dari kiri ke kanan saat kekentalan cukup menahan gejolak acak.',
+        viscosity: 0.42,
+        inflowSpeed: 0.90,
+        trailLength: 1.3,
+        obstacle: false,
+        energySurge: false,
+        camera: { theta: 0.28, phi: 1.28, radius: 14.2 },
+        setupVortices: () => {
+          clearVortices();
+        }
+      },
+      vortex: {
+        title: 'Preset 2: Pusaran',
+        explanation: 'Kekentalan rendah membiarkan energi rotasi membentuk pusaran 3D yang membelokkan lintasan partikel.',
+        viscosity: 0.14,
+        inflowSpeed: 1.15,
+        trailLength: 1.6,
+        obstacle: false,
+        energySurge: false,
+        camera: { theta: 0.55, phi: 1.05, radius: 13.2 },
+        setupVortices: () => {
+          clearVortices();
+          addVortex(new THREE.Vector3(-1.4, 0.3, 0.4), 2.1, new THREE.Vector3(0.15, 1, 0.1).normalize());
+          addVortex(new THREE.Vector3(1.8, -0.4, -0.5), -1.9, new THREE.Vector3(-0.1, 1, 0.2).normalize());
+        }
+      },
+      obstacle: {
+        title: 'Preset 3: Tabrak Rintangan',
+        explanation: 'Saat menabrak bola rintangan di tengah, fluida membelah diri dan membentuk pusaran jejak di belakangnya.',
+        viscosity: 0.18,
+        inflowSpeed: 1.45,
+        trailLength: 1.5,
+        obstacle: true,
+        energySurge: false,
+        camera: { theta: 0.18, phi: 1.18, radius: 13.5 },
+        setupVortices: () => {
+          clearVortices();
+          addVortex(new THREE.Vector3(2.2, 0.55, 0.0), 1.45, new THREE.Vector3(0, 0, 1));
+          addVortex(new THREE.Vector3(2.2, -0.55, 0.0), -1.45, new THREE.Vector3(0, 0, 1));
+        }
+      },
+      viscosity: {
+        title: 'Preset 4: Kental vs Encer',
+        explanation: 'Kekentalan tinggi seperti madu meredam pusaran dengan cepat sehingga aliran kembali lurus dan lambat.',
+        viscosity: 0.86,
+        inflowSpeed: 0.65,
+        trailLength: 0.8,
+        obstacle: false,
+        energySurge: false,
+        camera: { theta: -0.35, phi: 1.25, radius: 14.0 },
+        setupVortices: () => {
+          clearVortices();
+          addVortex(new THREE.Vector3(0, 0, 0), 1.1, new THREE.Vector3(0, 1, 0));
+        }
+      },
+      blowup: {
+        title: 'Preset 5: Nyaris Meledak',
+        explanation: 'Intuisi lonjakan energi saat banyak pusaran saling memusat tanpa redaman — ilustrasi mengapa matematikawan meneliti apakah solusi bisa meledak ke tak hingga.',
+        viscosity: 0.03,
+        inflowSpeed: 2.15,
+        trailLength: 2.2,
+        obstacle: false,
+        energySurge: true,
+        camera: { theta: 0.72, phi: 0.96, radius: 12.4 },
+        setupVortices: () => {
+          clearVortices();
+          addVortex(new THREE.Vector3(-1.2, 0.6, 0.5), 2.5, new THREE.Vector3(0.4, 1, 0.2).normalize());
+          addVortex(new THREE.Vector3(0.4, -0.5, -0.4), 2.6, new THREE.Vector3(-0.3, 1, 0.5).normalize());
+          addVortex(new THREE.Vector3(1.5, 0.4, 0.3), -2.4, new THREE.Vector3(0.2, 0.8, -0.4).normalize());
+          addVortex(new THREE.Vector3(-0.2, 0.1, 0.0), 2.7, new THREE.Vector3(0, 1, 0));
+        }
+      }
+    };
+
+    function applyPreset(key) {
+      const p = PRESETS[key];
+      if (!p) return;
+
+      markUserInteracted();
+      state.activePreset = key;
+      state.energySurgeMode = p.energySurge;
+      state.obstacleEnabled = p.obstacle;
+      obstacleMesh.visible = state.obstacleEnabled;
+      updateObstacleButtonUI();
+
+      targetParams.viscosity = p.viscosity;
+      targetParams.inflowSpeed = p.inflowSpeed;
+      targetParams.trailLength = p.trailLength;
+      targetParams.animating = true;
+
+      cameraRig.targetTheta = p.camera.theta;
+      cameraRig.targetPhi = p.camera.phi;
+      cameraRig.targetRadius = p.camera.radius;
+
+      p.setupVortices();
+
+      // Update Banner & Tombol Aktif
+      document.getElementById('preset-badge-title').textContent = p.title;
+      document.getElementById('preset-explanation').textContent = p.explanation;
+      const warnTag = document.getElementById('preset-warning-tag');
+      if (p.energySurge) {
+        warnTag.classList.remove('hidden');
+      } else {
+        warnTag.classList.add('hidden');
+      }
+
+      document.querySelectorAll('.preset-btn').forEach((btn) => {
+        const isCurrent = btn.dataset.preset === key;
+        if (key === 'blowup') {
+          btn.classList.toggle('ring-2', isCurrent);
+          btn.classList.toggle('ring-rose-400', isCurrent);
+        } else {
+          btn.classList.remove('ring-2', 'ring-rose-400');
+        }
+        if (btn.dataset.preset !== 'blowup') {
+          if (isCurrent) {
+            btn.className = 'preset-btn py-2 px-2.5 rounded-xl text-left text-xs font-medium border transition cursor-pointer bg-cyan-500/15 border-cyan-400/50 text-white';
+          } else {
+            btn.className = 'preset-btn py-2 px-2.5 rounded-xl text-left text-xs font-medium border border-slate-700/60 bg-slate-900/60 text-slate-300 hover:border-slate-500 hover:text-white transition cursor-pointer';
+          }
+        }
+      });
+    }
+
+    function setInteractionMode(newMode) {
+      state.mode = newMode;
+      const btnStir = document.getElementById('mode-stir');
+      const btnOrbit = document.getElementById('mode-orbit');
+      const hintBadge = document.getElementById('canvas-hint-badge');
+      const statMode = document.getElementById('stat-mode-label');
+
+      if (newMode === 'stir') {
+        btnStir.className = 'py-2.5 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition cursor-pointer bg-cyanFlow text-slate-950 shadow-md shadow-cyan-500/25';
+        btnOrbit.className = 'py-2.5 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition cursor-pointer text-slate-300 hover:text-white hover:bg-slate-800/60';
+        hintBadge.textContent = 'Seret untuk mengaduk';
+        statMode.textContent = 'Aduk';
+        renderer.domElement.style.cursor = 'crosshair';
+      } else {
+        btnOrbit.className = 'py-2.5 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition cursor-pointer bg-cyanFlow text-slate-950 shadow-md shadow-cyan-500/25';
+        btnStir.className = 'py-2.5 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition cursor-pointer text-slate-300 hover:text-white hover:bg-slate-800/60';
+        hintBadge.textContent = 'Seret putar • Scroll zoom';
+        statMode.textContent = 'Kamera';
+        renderer.domElement.style.cursor = 'grab';
+      }
+    }
+
+    function updateObstacleButtonUI() {
+      const dot = document.getElementById('obstacle-dot');
+      const btn = document.getElementById('btn-toggle-obstacle');
+      if (state.obstacleEnabled) {
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_8px_#F59E0B]';
+        btn.classList.add('border-amber-400/50', 'text-amber-200');
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-slate-500';
+        btn.classList.remove('border-amber-400/50', 'text-amber-200');
+      }
+    }
+
+    function syncSlidersFromState() {
+      document.getElementById('slider-viscosity').value = state.viscosity.toFixed(2);
+      document.getElementById('val-viscosity').textContent = state.viscosity.toFixed(2);
+
+      document.getElementById('slider-inflow').value = state.inflowSpeed.toFixed(2);
+      document.getElementById('val-inflow').textContent = state.inflowSpeed.toFixed(2);
+
+      document.getElementById('slider-trail').value = state.trailLength.toFixed(1);
+      document.getElementById('val-trail').textContent = `${state.trailLength.toFixed(1)}x`;
+    }
+
+    function setupUIControls() {
+      // Mode Buttons
+      document.getElementById('mode-stir').addEventListener('click', () => {
+        markUserInteracted();
+        setInteractionMode('stir');
+      });
+      document.getElementById('mode-orbit').addEventListener('click', () => {
+        markUserInteracted();
+        setInteractionMode('orbit');
+      });
+
+      // Presets
+      document.querySelectorAll('.preset-btn').forEach((btn) => {
+        btn.addEventListener('click', () => applyPreset(btn.dataset.preset));
+      });
+
+      // Sliders
+      document.getElementById('slider-viscosity').addEventListener('input', (e) => {
+        markUserInteracted();
+        targetParams.animating = false;
+        state.viscosity = parseFloat(e.target.value);
+        document.getElementById('val-viscosity').textContent = state.viscosity.toFixed(2);
+      });
+
+      document.getElementById('slider-inflow').addEventListener('input', (e) => {
+        markUserInteracted();
+        targetParams.animating = false;
+        state.inflowSpeed = parseFloat(e.target.value);
+        document.getElementById('val-inflow').textContent = state.inflowSpeed.toFixed(2);
+      });
+
+      document.getElementById('slider-particles').addEventListener('input', (e) => {
+        markUserInteracted();
+        state.particleCount = parseInt(e.target.value, 10);
+        particleGeo.setDrawRange(0, state.particleCount);
+        trailGeo.setDrawRange(0, state.particleCount * 2);
+        const formatted = state.particleCount.toLocaleString('en-US');
+        document.getElementById('val-particles').textContent = formatted;
+        document.getElementById('stat-particles').textContent = formatted;
+      });
+
+      document.getElementById('slider-trail').addEventListener('input', (e) => {
+        markUserInteracted();
+        targetParams.animating = false;
+        state.trailLength = parseFloat(e.target.value);
+        document.getElementById('val-trail').textContent = `${state.trailLength.toFixed(1)}x`;
+      });
+
+      // Action Buttons
+      document.getElementById('btn-add-vortex').addEventListener('click', () => {
+        markUserInteracted();
+        addVortex();
+      });
+
+      document.getElementById('btn-toggle-obstacle').addEventListener('click', () => {
+        markUserInteracted();
+        state.obstacleEnabled = !state.obstacleEnabled;
+        obstacleMesh.visible = state.obstacleEnabled;
+        updateObstacleButtonUI();
+      });
+
+      document.getElementById('btn-play-pause').addEventListener('click', togglePlayPause);
+
+      document.getElementById('btn-auto-rotate').addEventListener('click', (e) => {
+        markUserInteracted();
+        state.autoRotate = !state.autoRotate;
+        e.currentTarget.classList.toggle('border-cyan-400/60', state.autoRotate);
+        e.currentTarget.classList.toggle('text-cyanFlow', state.autoRotate);
+      });
+
+      document.getElementById('btn-reset').addEventListener('click', resetSimulation);
+
+      // Onboarding dismiss
+      document.getElementById('btn-dismiss-hint').addEventListener('click', markUserInteracted);
+
+      // Mobile Bottom Sheet Toggle
+      const panel = document.getElementById('control-panel');
+      const sheetToggle = document.getElementById('mobile-sheet-toggle');
+      const sheetStateLabel = document.getElementById('mobile-sheet-state');
+      sheetToggle.addEventListener('click', () => {
+        const collapsed = panel.classList.toggle('sheet-collapsed');
+        sheetStateLabel.textContent = collapsed ? 'Ketuk untuk buka ▲' : 'Ketuk untuk tutup ▼';
+      });
+
+      // Science Modal Controls
+      document.getElementById('btn-open-science').addEventListener('click', openScienceModal);
+      document.getElementById('btn-close-science').addEventListener('click', closeScienceModal);
+      document.getElementById('btn-modal-done').addEventListener('click', closeScienceModal);
+      document.getElementById('science-modal').addEventListener('click', (e) => {
+        if (e.target.id === 'science-modal') closeScienceModal();
+      });
+
+      // Clickable Navier-Stokes Equation Terms
+      setupEquationTerms();
+
+      // Keyboard Shortcuts
+      window.addEventListener('keydown', (e) => {
+        if (e.target.tagName === 'INPUT') return;
+        if (e.code === 'Space') {
+          e.preventDefault();
+          togglePlayPause();
+        } else if (e.key === 'r' || e.key === 'R') {
+          resetSimulation();
+        } else if (e.key === 'v' || e.key === 'V') {
+          addVortex();
+        } else if (e.key === 'o' || e.key === 'O') {
+          state.obstacleEnabled = !state.obstacleEnabled;
+          obstacleMesh.visible = state.obstacleEnabled;
+          updateObstacleButtonUI();
+        } else if (e.key === '1') {
+          applyPreset('calm');
+        } else if (e.key === '2') {
+          applyPreset('vortex');
+        } else if (e.key === '3') {
+          applyPreset('obstacle');
+        } else if (e.key === '4') {
+          applyPreset('viscosity');
+        } else if (e.key === '5') {
+          applyPreset('blowup');
+        } else if (e.key === 'Escape') {
+          closeScienceModal();
+        }
+      });
+    }
+
+    function togglePlayPause() {
+      state.paused = !state.paused;
+      const btn = document.getElementById('btn-play-pause');
+      btn.textContent = state.paused ? 'Lanjut' : 'Jeda';
+      btn.classList.toggle('bg-amber-500/20', state.paused);
+      btn.classList.toggle('text-amber-300', state.paused);
+    }
+
+    function resetSimulation() {
+      markUserInteracted();
+      stirImpulses.length = 0;
+      for (let i = 0; i < MAX_PARTICLES; i++) {
+        respawnParticle(i, true);
+      }
+      applyPreset('calm');
+      addVortex(new THREE.Vector3(0.4, 0.2, 0.0), 1.35, new THREE.Vector3(0, 1, 0.25).normalize());
+    }
+
+    // Modal & Suku Persamaan Interaktif
+    const EQUATION_TERMS = {
+      accel: {
+        title: '∂u/∂t — Perubahan Kecepatan terhadap Waktu',
+        desc: 'Mengukur seberapa cepat aliran fluida di suatu titik bertambah kencang atau melambat dari detik ke detik.',
+        cue: 'Efek visual: Menyorot perubahan kecepatan langsung pada partikel 3D.',
+        action: () => {}
+      },
+      advection: {
+        title: '(u · ∇)u — Konveksi / Aliran Membawa Dirinya Sendiri',
+        desc: 'Suku non-linear paling menantang: fluida yang bergerak cepat ikut menyeret dan menggulung fluida di sekitarnya, memicu pusaran berantai.',
+        cue: 'Efek visual: Menambahkan pusaran aktif baru ke dalam tangki 3D.',
+        action: () => addVortex()
+      },
+      pressure: {
+        title: '−(1/ρ)∇p — Gradien Tekanan',
+        desc: 'Fluida selalu terdorong dari area bertekanan tinggi menuju tekanan rendah — seperti saat aliran membelah mengelilingi rintangan.',
+        cue: 'Efek visual: Mengaktifkan rintangan bola 3D di pusat aliran.',
+        action: () => {
+          state.obstacleEnabled = true;
+          obstacleMesh.visible = true;
+          updateObstacleButtonUI();
+        }
+      },
+      viscosity: {
+        title: 'ν∇²u — Difusi Kekentalan (Viskositas)',
+        desc: 'Gesekan internal antar lapisan fluida yang menghaluskan perbedaan kecepatan dan meredam pusaran liar.',
+        cue: 'Efek visual: Menyesuaikan kekentalan ke tingkat tinggi untuk meredam gejolak.',
+        action: () => {
+          targetParams.viscosity = 0.72;
+          targetParams.animating = true;
+        }
+      },
+      forcing: {
+        title: 'f — Gaya Luar (Pompa / Adukan)',
+        desc: 'Dorongan dari luar sistem, seperti gravitasi, kipas, atau gerakan tangan Anda saat mengaduk tangki.',
+        cue: 'Efek visual: Memberikan dorongan aliran masuk yang lebih kuat.',
+        action: () => {
+          targetParams.inflowSpeed = 1.65;
+          targetParams.animating = true;
+        }
+      }
+    };
+
+    function setupEquationTerms() {
+      document.querySelectorAll('.eq-term-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const key = btn.dataset.term;
+          const info = EQUATION_TERMS[key];
+          if (!info) return;
+
+          document.querySelectorAll('.eq-term-btn').forEach((b) => {
+            b.className = 'eq-term-btn px-2.5 py-1.5 rounded-xl bg-slate-800/90 border border-slate-600 text-slate-200 font-semibold transition cursor-pointer hover:scale-105';
+          });
+          btn.className = 'eq-term-btn px-2.5 py-1.5 rounded-xl bg-cyan-500/20 border border-cyan-400 text-cyan-200 font-semibold transition cursor-pointer hover:scale-105';
+
+          document.getElementById('term-title').textContent = info.title;
+          document.getElementById('term-desc').textContent = info.desc;
+          document.getElementById('term-cue-label').textContent = info.cue;
+
+          info.action();
+        });
+      });
+    }
+
+    function openScienceModal() {
+      document.getElementById('science-modal').classList.remove('hidden');
+    }
+
+    function closeScienceModal() {
+      document.getElementById('science-modal').classList.add('hidden');
+    }
+
+    // ============================================================================
+    // LOOP ANIMASI UTAMA, TELEMETRI FPS, & ADAPTIVE PERFORMANCE
+    // ============================================================================
+    let lastFrameTime = performance.now();
+    let fpsFrames = 0;
+    let fpsLastCheck = performance.now();
+    let lowFpsStrikes = 0;
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+
+      const dt = Math.min((now - lastFrameTime) / 1000, 0.05);
+      lastFrameTime = now;
+
+      if (!state.paused) {
+        state.time += dt;
+        stepSimulation(dt);
+      }
+
+      if (state.autoRotate) {
+        cameraRig.targetTheta += dt * 0.28;
+      }
+
+      updateCameraPosition();
+      renderer.render(scene, camera);
+
+      // Hitung FPS & Update Statistik UI setiap ~400ms
+      fpsFrames++;
+      if (now - fpsLastCheck >= 400) {
+        const fps = Math.round((fpsFrames * 1000) / (now - fpsLastCheck));
+        fpsFrames = 0;
+        fpsLastCheck = now;
+
+        const fpsEl = document.getElementById('fps-counter');
+        if (fpsEl) {
+          fpsEl.textContent = `${fps} FPS`;
+          fpsEl.className = fps >= 45
+            ? 'font-mono text-emerald-400 font-semibold'
+            : 'font-mono text-amber-400 font-semibold';
+        }
+
+        // Penurunan kualitas otomatis ringan jika FPS terlalu rendah
+        if (fps < 28 && !state.paused) {
+          lowFpsStrikes++;
+          if (lowFpsStrikes >= 3 && state.particleCount > 2500) {
+            state.particleCount = Math.max(2500, state.particleCount - 1000);
+            particleGeo.setDrawRange(0, state.particleCount);
+            trailGeo.setDrawRange(0, state.particleCount * 2);
+            document.getElementById('slider-particles').value = state.particleCount;
+            document.getElementById('val-particles').textContent = state.particleCount.toLocaleString('en-US');
+            document.getElementById('stat-particles').textContent = state.particleCount.toLocaleString('en-US');
+            lowFpsStrikes = 0;
+          }
+        } else {
+          lowFpsStrikes = 0;
+        }
+
+        // Update Telemetri
+        document.getElementById('stat-avg-speed').textContent = `${state.avgSpeed.toFixed(2)} m/s`;
+        document.getElementById('stat-max-speed').textContent = `${state.maxSpeed.toFixed(2)} m/s`;
+        document.getElementById('stat-energy').textContent = `${state.relativeEnergy.toFixed(2)}x`;
+
+        document.getElementById('m-stat-avg').textContent = state.avgSpeed.toFixed(2);
+        document.getElementById('m-stat-max').textContent = state.maxSpeed.toFixed(2);
+        document.getElementById('m-stat-energy').textContent = `${state.relativeEnergy.toFixed(2)}x`;
+      }
+    }
+
+    // Responsif terhadap Perubahan Ukuran Layar
+    window.addEventListener('resize', () => {
+      if (!renderer || !camera) return;
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    });
+
+    // Boot saat Window Load
+    window.onload = function () {
+      if (!isWebGLAvailable()) return;
+
+      // Hormati prefers-reduced-motion
+      const prefersReducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (prefersReducedMotion) {
+        state.paused = true;
+      }
+
+      // Sesuaikan jumlah partikel awal pada layar kecil
+      if (window.innerWidth < 640) {
+        state.particleCount = 3000;
+        document.getElementById('slider-particles').value = 3000;
+        document.getElementById('val-particles').textContent = '3,000';
+        document.getElementById('stat-particles').textContent = '3,000';
+      }
+
+      initThree();
+      setupCanvasEvents();
+      setupUIControls();
+      setInteractionMode('stir');
+
+      if (prefersReducedMotion) {
+        document.getElementById('btn-play-pause').textContent = 'Lanjut';
+      }
+
+      requestAnimationFrame(animate);
+    };
+  </script>
+</body>
+</html>
